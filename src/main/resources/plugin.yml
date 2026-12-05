@@ -1,1 +1,10 @@
-
+name: RuletkaKasyno
+version: 1.0.0
+main: pl.serwer.ruletka.RuletkaPlugin
+api-version: '1.21'
+softdepend:
+  - Vault
+commands:
+  ruletka:
+    description: Zarzadzanie stolami ruletki i ustawieniami waluty
+    permission: ruletka.admin
