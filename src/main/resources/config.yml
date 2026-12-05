@@ -11,7 +11,8 @@ stol:
   minimalny-zaklad: 100
   maksymalny-zaklad: 100000
   promien-krupiera: 12.0
-  # Numery CustomModelData dopasowane do RuletkaPack.zip:
+  # Numery CustomModelData dopasowane do RuletkaKasyno-TexturePack.zip:
   custom-model-data-krupiera: 1001
   custom-model-data-kulki: 1002
   custom-model-data-kola: 1003
+  custom-model-data-stolu: 1004
