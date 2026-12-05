@@ -705,7 +705,7 @@ public class RuletkaPlugin extends JavaPlugin implements Listener, CommandExecut
                 v.setCustomName(ChatColor.GOLD + "" + ChatColor.BOLD + "KRUPER " + ChatColor.YELLOW + "[" + name + "]");
                 v.setCustomNameVisible(true);
                 v.setProfession(Villager.Profession.NITWIT);
-                int cmd = getConfig().getInt("stol.custom-model-data-krupiera", 0);
+                int cmd = getConfig().getInt("stol.custom-model-data-krupiera", 1001);
                 if (cmd > 0 && v.getEquipment() != null) {
                     ItemStack helm = makeItem(Material.LEATHER_HELMET, ChatColor.GOLD + "Czapka Krupiera", List.of(), cmd);
                     v.getEquipment().setHelmet(helm);
@@ -713,17 +713,18 @@ public class RuletkaPlugin extends JavaPlugin implements Listener, CommandExecut
             });
 
             Location wheelLoc = center.clone().add(0, 0.1, 0);
+            int wheelCmd = getConfig().getInt("stol.custom-model-data-kola", 1003);
             wheelStand = w.spawn(wheelLoc, ArmorStand.class, as -> {
                 as.setVisible(false);
                 as.setGravity(false);
                 as.setInvulnerable(true);
                 as.setMarker(true);
                 as.setSmall(true);
-                as.setHelmet(new ItemStack(Material.OAK_TRAPDOOR));
+                as.setHelmet(makeItem(Material.CARVED_PUMPKIN, ChatColor.GOLD + "Kolo Ruletki", List.of(), wheelCmd));
             });
 
             Location ballLoc = center.clone().add(0, 1.15, 0);
-            int ballCmd = getConfig().getInt("stol.custom-model-data-kulki", 0);
+            int ballCmd = getConfig().getInt("stol.custom-model-data-kulki", 1002);
             ballDisplay = w.spawn(ballLoc, ItemDisplay.class, id -> {
                 id.setItemStack(makeItem(Material.SNOWBALL, ChatColor.WHITE + "Kulka Ruletki", List.of(), ballCmd));
                 id.setTransformation(new Transformation(
