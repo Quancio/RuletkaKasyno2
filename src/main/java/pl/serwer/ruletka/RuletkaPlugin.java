@@ -10,9 +10,12 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.*;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.block.Action;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
@@ -294,20 +297,42 @@ public class RuletkaPlugin extends JavaPlugin implements Listener, CommandExecut
         return pocket != 0 && RED_NUMBERS.contains(pocket);
     }
 
+    private void openGuiForPlayer(Player p, RouletteTable table) {
+        if (!playerStakeCents.containsKey(p.getUniqueId())) {
+            long minStake = getConfig().getLong("stol.minimalny-zaklad", 100L);
+            playerStakeCents.put(p.getUniqueId(), Math.max(100L, minStake));
+        }
+        openBettingGui(p, table);
+    }
+
     @EventHandler
-    public void onDealerInteract(PlayerInteractEntityEvent event) {
+    public void onTableOrDealerEntityInteract(PlayerInteractEntityEvent event) {
+        if (event.getHand() != EquipmentSlot.HAND) return;
         Entity clicked = event.getRightClicked();
         for (RouletteTable table : tables.values()) {
-            if (table.isDealerEntity(clicked)) {
+            if (table.isPartOfTable(clicked)) {
                 event.setCancelled(true);
-                Player p = event.getPlayer();
-                if (!playerStakeCents.containsKey(p.getUniqueId())) {
-                    long minStake = getConfig().getLong("stol.minimalny-zaklad", 100L);
-                    playerStakeCents.put(p.getUniqueId(), Math.max(100L, minStake));
-                }
-                openBettingGui(p, table);
+                openGuiForPlayer(event.getPlayer(), table);
                 return;
             }
+        }
+    }
+
+    @EventHandler
+    public void onTableAreaInteract(PlayerInteractEvent event) {
+        if (event.getHand() != EquipmentSlot.HAND) return;
+        Action action = event.getAction();
+        if (action != Action.RIGHT_CLICK_BLOCK && action != Action.RIGHT_CLICK_AIR) return;
+
+        Player p = event.getPlayer();
+        RouletteTable near = findNearestTable(p.getLocation(), 3.2);
+        if (near != null) {
+            if (action == Action.RIGHT_CLICK_BLOCK && event.getClickedBlock() != null) {
+                double blockDistSq = event.getClickedBlock().getLocation().add(0.5, 0.5, 0.5).distanceSquared(near.center);
+                if (blockDistSq > 9.5) return;
+            }
+            event.setCancelled(true);
+            openGuiForPlayer(p, near);
         }
     }
 
@@ -516,7 +541,7 @@ public class RuletkaPlugin extends JavaPlugin implements Listener, CommandExecut
 
         if (args.length == 0) {
             sender.sendMessage(ChatColor.GOLD + "=== RULETKA KASYNO ===");
-            sender.sendMessage(ChatColor.YELLOW + "/ruletka stworz <nazwa>" + ChatColor.GRAY + " - tworzy stol z krupierem i kolem na Twojej pozycji");
+            sender.sendMessage(ChatColor.YELLOW + "/ruletka stworz <nazwa>" + ChatColor.GRAY + " - tworzy stol kasynowy z krupierem i kolem");
             sender.sendMessage(ChatColor.YELLOW + "/ruletka usun <nazwa>" + ChatColor.GRAY + " - usuwa stol");
             sender.sendMessage(ChatColor.YELLOW + "/ruletka krec [nazwa]" + ChatColor.GRAY + " - natychmiast puszcza kulke w ruch");
             sender.sendMessage(ChatColor.YELLOW + "/ruletka lista" + ChatColor.GRAY + " - lista stolow");
@@ -546,7 +571,7 @@ public class RuletkaPlugin extends JavaPlugin implements Listener, CommandExecut
             table.spawnVisuals();
             tables.put(key, table);
             saveTable(table);
-            p.sendMessage(ChatColor.GREEN + "Utworzono stol ruletki " + ChatColor.GOLD + rawName + ChatColor.GREEN + " z krupierem i animowana kulka!");
+            p.sendMessage(ChatColor.GREEN + "Utworzono stol kasynowy " + ChatColor.GOLD + rawName + ChatColor.GREEN + " — kliknij prawym przyciskiem w stol lub krupiera, aby obstawiac!");
             return true;
         }
 
@@ -653,6 +678,7 @@ public class RuletkaPlugin extends JavaPlugin implements Listener, CommandExecut
 
         private Villager dealer;
         private ArmorStand wheelStand;
+        private ItemDisplay tableDisplay;
         private ItemDisplay ballDisplay;
         private TextDisplay statusDisplay;
 
@@ -668,8 +694,13 @@ public class RuletkaPlugin extends JavaPlugin implements Listener, CommandExecut
             this.center = center.clone();
         }
 
-        boolean isDealerEntity(Entity entity) {
-            return dealer != null && dealer.getUniqueId().equals(entity.getUniqueId());
+        boolean isPartOfTable(Entity entity) {
+            if (entity == null) return false;
+            UUID id = entity.getUniqueId();
+            return (dealer != null && dealer.getUniqueId().equals(id))
+                    || (tableDisplay != null && tableDisplay.getUniqueId().equals(id))
+                    || (wheelStand != null && wheelStand.getUniqueId().equals(id))
+                    || (ballDisplay != null && ballDisplay.getUniqueId().equals(id));
         }
 
         long getPlayerTotalBet(UUID uuid) {
@@ -695,7 +726,21 @@ public class RuletkaPlugin extends JavaPlugin implements Listener, CommandExecut
             World w = center.getWorld();
             if (w == null) return;
 
-            Location dealerLoc = center.clone().add(0, 0, -1.6);
+            int tableCmd = getConfig().getInt("stol.custom-model-data-stolu", 1004);
+            Location tableLoc = center.clone().add(0, 0.25, 0);
+            tableLoc.setYaw(center.getYaw());
+            tableDisplay = w.spawn(tableLoc, ItemDisplay.class, td -> {
+                td.setItemStack(makeItem(Material.PAPER, ChatColor.GREEN + "Stol Ruletki", List.of(), tableCmd));
+                td.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
+                td.setTransformation(new Transformation(
+                        new Vector3f(0f, 0f, 0f),
+                        new AxisAngle4f(),
+                        new Vector3f(1.25f, 1.25f, 1.25f),
+                        new AxisAngle4f()
+                ));
+            });
+
+            Location dealerLoc = center.clone().add(0, 0, -1.7);
             dealerLoc.setYaw(center.getYaw());
             dealer = w.spawn(dealerLoc, Villager.class, v -> {
                 v.setAI(false);
@@ -712,8 +757,8 @@ public class RuletkaPlugin extends JavaPlugin implements Listener, CommandExecut
                 }
             });
 
-            Location wheelLoc = center.clone().add(0, 0.1, 0);
             int wheelCmd = getConfig().getInt("stol.custom-model-data-kola", 1003);
+            Location wheelLoc = center.clone().add(-0.65, 0.15, 0.2);
             wheelStand = w.spawn(wheelLoc, ArmorStand.class, as -> {
                 as.setVisible(false);
                 as.setGravity(false);
@@ -723,8 +768,8 @@ public class RuletkaPlugin extends JavaPlugin implements Listener, CommandExecut
                 as.setHelmet(makeItem(Material.CARVED_PUMPKIN, ChatColor.GOLD + "Kolo Ruletki", List.of(), wheelCmd));
             });
 
-            Location ballLoc = center.clone().add(0, 1.15, 0);
             int ballCmd = getConfig().getInt("stol.custom-model-data-kulki", 1002);
+            Location ballLoc = center.clone().add(-0.65, 1.22, 0.2);
             ballDisplay = w.spawn(ballLoc, ItemDisplay.class, id -> {
                 id.setItemStack(makeItem(Material.SNOWBALL, ChatColor.WHITE + "Kulka Ruletki", List.of(), ballCmd));
                 id.setTransformation(new Transformation(
@@ -735,7 +780,7 @@ public class RuletkaPlugin extends JavaPlugin implements Listener, CommandExecut
                 ));
             });
 
-            Location textLoc = center.clone().add(0, 2.2, 0);
+            Location textLoc = center.clone().add(0, 2.35, 0);
             statusDisplay = w.spawn(textLoc, TextDisplay.class, td -> {
                 td.setBillboard(Display.Billboard.CENTER);
                 td.setShadowed(true);
@@ -755,6 +800,7 @@ public class RuletkaPlugin extends JavaPlugin implements Listener, CommandExecut
             if (!removeEntities) return;
             if (dealer != null && dealer.isValid()) dealer.remove();
             if (wheelStand != null && wheelStand.isValid()) wheelStand.remove();
+            if (tableDisplay != null && tableDisplay.isValid()) tableDisplay.remove();
             if (ballDisplay != null && ballDisplay.isValid()) ballDisplay.remove();
             if (statusDisplay != null && statusDisplay.isValid()) statusDisplay.remove();
         }
@@ -771,7 +817,7 @@ public class RuletkaPlugin extends JavaPlugin implements Listener, CommandExecut
             } else if (roundActive) {
                 line2 = ChatColor.GREEN + "Obstawianie: " + ChatColor.YELLOW + secondsLeft + "s";
             } else {
-                line2 = ChatColor.AQUA + "Kliknij krupiera, aby zagrac";
+                line2 = ChatColor.AQUA + "PPM na stol lub krupiera, aby zagrac";
             }
             String line3 = ChatColor.GRAY + "Pula: " + ChatColor.GREEN + formatMoney(totalPool) +
                     (lastPocket != null ? ChatColor.GRAY + " | Ostatnio: " + getPocketColorName(lastPocket) : "");
@@ -818,7 +864,8 @@ public class RuletkaPlugin extends JavaPlugin implements Listener, CommandExecut
             int targetIndex = rnd.nextInt(WHEEL_ORDER.length);
             int winningPocket = WHEEL_ORDER[targetIndex];
 
-            double radius = 1.25;
+            Location wheelOrigin = center.clone().add(-0.65, 0.15, 0.2);
+            double radius = 1.15;
             double totalAngle = (Math.PI * 12.0) + (targetIndex * ((Math.PI * 2.0) / WHEEL_ORDER.length));
             int durationTicks = 110;
 
@@ -833,7 +880,7 @@ public class RuletkaPlugin extends JavaPlugin implements Listener, CommandExecut
             spinTask = Bukkit.getScheduler().runTaskTimer(RuletkaPlugin.this, () -> {
                 if (tick[0] >= durationTicks) {
                     if (spinTask != null) spinTask.cancel();
-                    finishSpin(winningPocket, targetIndex, radius);
+                    finishSpin(winningPocket, targetIndex, wheelOrigin, radius);
                     return;
                 }
 
@@ -841,10 +888,10 @@ public class RuletkaPlugin extends JavaPlugin implements Listener, CommandExecut
                 double eased = 1.0 - Math.pow(1.0 - progress, 2.6);
                 double angle = eased * totalAngle;
                 double currentRadius = radius * (1.0 - 0.35 * Math.pow(progress, 2.0));
-                double yOffset = 1.22 - (0.14 * progress) + Math.abs(Math.sin(progress * Math.PI * 6.0)) * (0.08 * (1.0 - progress));
+                double yOffset = 1.12 - (0.12 * progress) + Math.abs(Math.sin(progress * Math.PI * 6.0)) * (0.07 * (1.0 - progress));
 
                 if (ballDisplay != null && ballDisplay.isValid()) {
-                    Location nextPos = center.clone().add(
+                    Location nextPos = wheelOrigin.clone().add(
                             Math.cos(angle) * currentRadius,
                             yOffset,
                             Math.sin(angle) * currentRadius
@@ -865,15 +912,15 @@ public class RuletkaPlugin extends JavaPlugin implements Listener, CommandExecut
             }, 0L, 1L);
         }
 
-        private void finishSpin(int winningPocket, int targetIndex, double radius) {
+        private void finishSpin(int winningPocket, int targetIndex, Location wheelOrigin, double radius) {
             spinning = false;
             lastPocket = winningPocket;
 
             double finalAngle = targetIndex * ((Math.PI * 2.0) / WHEEL_ORDER.length);
             if (ballDisplay != null && ballDisplay.isValid()) {
-                Location finalPos = center.clone().add(
+                Location finalPos = wheelOrigin.clone().add(
                         Math.cos(finalAngle) * (radius * 0.65),
-                        1.08,
+                        1.02,
                         Math.sin(finalAngle) * (radius * 0.65)
                 );
                 ballDisplay.teleport(finalPos);
