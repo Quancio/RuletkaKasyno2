@@ -1,1 +1,12 @@
+waluta:
+  tryb: INTERNAL
+  mnoznik-vault: 0.01
+  format-dolarowy: true
 
+stol:
+  czas-obstawiania-sekundy: 15
+  minimalny-zaklad: 100
+  maksymalny-zaklad: 100000
+  promien-krupiera: 12.0
+  custom-model-data-krupiera: 0
+  custom-model-data-kulki: 0
