@@ -1,1 +1,20 @@
-
+name: Build JAR
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "*" ]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - run: mvn package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RuletkaKasyno-jar
+          path: target/*.jar
