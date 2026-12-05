@@ -1,6 +1,9 @@
 waluta:
+  # Tryb: INTERNAL (wbudowane saldo w groszach/centach, 100 = $1.00) lub VAULT (integracja z Vault/Kasa)
   tryb: INTERNAL
+  # Mnoznik przy integracji z Vault/Kasa: np. 0.01 oznacza, ze w pluginie 100 = $1.00 w ekonomii
   mnoznik-vault: 0.01
+  # Czy wyswietlac kwoty jako dolary (np. $10.00)
   format-dolarowy: true
 
 stol:
@@ -8,5 +11,7 @@ stol:
   minimalny-zaklad: 100
   maksymalny-zaklad: 100000
   promien-krupiera: 12.0
-  custom-model-data-krupiera: 0
-  custom-model-data-kulki: 0
+  # Numery CustomModelData dopasowane do RuletkaPack.zip:
+  custom-model-data-krupiera: 1001
+  custom-model-data-kulki: 1002
+  custom-model-data-kola: 1003
