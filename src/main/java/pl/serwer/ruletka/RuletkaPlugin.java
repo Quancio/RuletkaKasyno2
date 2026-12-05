@@ -71,7 +71,7 @@ public class RuletkaPlugin extends JavaPlugin implements Listener, CommandExecut
         Bukkit.getPluginManager().registerEvents(this, this);
         Objects.requireNonNull(getCommand("ruletka")).setExecutor(this);
 
-        getLogger().info("RuletkaKasyno wlaczona! Tryb waluty: " + getCurrencyMode());
+        getLogger().info("RuletkaKasyno v2 wlaczona! Tryb waluty: " + getCurrencyMode());
     }
 
     @Override
@@ -367,6 +367,16 @@ public class RuletkaPlugin extends JavaPlugin implements Listener, CommandExecut
                         ChatColor.GRAY + "Ostatni wynik: " + (table.lastPocket == null ? ChatColor.GRAY + "brak" : getPocketColorName(table.lastPocket))
                 ), 0));
 
+        inv.setItem(5, makeItem(Material.BLAZE_POWDER, ChatColor.GOLD + "Podwoj stawke (x2)",
+                List.of(ChatColor.GRAY + "Obecna: " + formatMoney(stake)), 0));
+        inv.setItem(6, makeItem(Material.BARRIER, ChatColor.RED + "Resetuj stawke ($1.00)",
+                List.of(ChatColor.GRAY + "Przywraca domyslna stawke $1.00"), 0));
+
+        if (player.hasPermission("ruletka.admin") || player.isOp()) {
+            inv.setItem(8, makeItem(Material.CLOCK, ChatColor.LIGHT_PURPLE + "" + ChatColor.BOLD + "KRĘĆ TERAZ",
+                    List.of(ChatColor.GRAY + "Natychmiast puszcza kulke w ruch"), 0));
+        }
+
         inv.setItem(9, makeItem(Material.RED_WOOL, ChatColor.RED + "" + ChatColor.BOLD + "CZERWONE (2x)",
                 List.of(ChatColor.GRAY + "Wygrana przy liczbach czerwonych", ChatColor.YELLOW + "Stawka: " + formatMoney(stake)), 0));
         inv.setItem(10, makeItem(Material.BLACK_WOOL, ChatColor.DARK_GRAY + "" + ChatColor.BOLD + "CZARNE (2x)",
@@ -429,6 +439,7 @@ public class RuletkaPlugin extends JavaPlugin implements Listener, CommandExecut
         }
 
         int slot = event.getSlot();
+        long maxStake = getConfig().getLong("stol.maksymalny-zaklad", 100000L);
 
         if (slot == 0) {
             playerStakeCents.put(player.getUniqueId(), 100L);
@@ -450,13 +461,30 @@ public class RuletkaPlugin extends JavaPlugin implements Listener, CommandExecut
             openBettingGui(player, table);
             return;
         }
+        if (slot == 5) {
+            long cur = playerStakeCents.computeIfAbsent(player.getUniqueId(), k -> 100L);
+            playerStakeCents.put(player.getUniqueId(), Math.min(maxStake, cur * 2L));
+            openBettingGui(player, table);
+            return;
+        }
+        if (slot == 6) {
+            playerStakeCents.put(player.getUniqueId(), 100L);
+            openBettingGui(player, table);
+            return;
+        }
+        if (slot == 8 && (player.hasPermission("ruletka.admin") || player.isOp())) {
+            player.closeInventory();
+            if (!table.spinning) {
+                table.startSpin();
+            }
+            return;
+        }
 
         BetChoice choice = mapSlotToBet(slot);
         if (choice == null) return;
 
         long stake = playerStakeCents.computeIfAbsent(player.getUniqueId(), k -> 100L);
         long minStake = getConfig().getLong("stol.minimalny-zaklad", 100L);
-        long maxStake = getConfig().getLong("stol.maksymalny-zaklad", 100000L);
 
         if (stake < minStake) {
             player.sendMessage(ChatColor.RED + "Minimalny zaklad na tym stole to " + formatMoney(minStake) + ".");
@@ -513,6 +541,25 @@ public class RuletkaPlugin extends JavaPlugin implements Listener, CommandExecut
         openBetGuiTable.remove(event.getPlayer().getUniqueId());
     }
 
+    private void applyCustomModelData(ItemMeta meta, int customModelData) {
+        if (meta == null || customModelData <= 0) return;
+        try {
+            Method getCmdComp = meta.getClass().getMethod("getCustomModelDataComponent");
+            Object comp = getCmdComp.invoke(meta);
+            if (comp != null) {
+                Method setFloats = comp.getClass().getMethod("setFloats", List.class);
+                setFloats.invoke(comp, List.of((float) customModelData));
+                Method setCmdComp = meta.getClass().getMethod("setCustomModelDataComponent", comp.getClass());
+                setCmdComp.invoke(meta, comp);
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            meta.setCustomModelData(customModelData);
+        } catch (Throwable ignored) {
+        }
+    }
+
     private ItemStack makeItem(Material mat, String name, List<String> lore, int customModelData) {
         ItemStack stack = new ItemStack(mat);
         ItemMeta meta = stack.getItemMeta();
@@ -522,9 +569,7 @@ public class RuletkaPlugin extends JavaPlugin implements Listener, CommandExecut
                 meta.setLore(lore);
             }
             meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES);
-            if (customModelData > 0) {
-                meta.setCustomModelData(customModelData);
-            }
+            applyCustomModelData(meta, customModelData);
             stack.setItemMeta(meta);
         }
         return stack;
@@ -571,7 +616,7 @@ public class RuletkaPlugin extends JavaPlugin implements Listener, CommandExecut
             table.spawnVisuals();
             tables.put(key, table);
             saveTable(table);
-            p.sendMessage(ChatColor.GREEN + "Utworzono stol kasynowy " + ChatColor.GOLD + rawName + ChatColor.GREEN + " — kliknij prawym przyciskiem w stol lub krupiera, aby obstawiac!");
+            p.sendMessage(ChatColor.GREEN + "Utworzono stol kasynowy " + ChatColor.GOLD + rawName + ChatColor.GREEN + " — kliknij PPM w stol lub krupiera, aby zagrac!");
             return true;
         }
 
@@ -731,7 +776,7 @@ public class RuletkaPlugin extends JavaPlugin implements Listener, CommandExecut
             tableLoc.setYaw(center.getYaw());
             tableDisplay = w.spawn(tableLoc, ItemDisplay.class, td -> {
                 td.setItemStack(makeItem(Material.PAPER, ChatColor.GREEN + "Stol Ruletki", List.of(), tableCmd));
-                td.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
+                td.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
                 td.setTransformation(new Transformation(
                         new Vector3f(0f, 0f, 0f),
                         new AxisAngle4f(),
