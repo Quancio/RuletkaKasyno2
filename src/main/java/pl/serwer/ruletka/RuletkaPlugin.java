@@ -71,7 +71,7 @@ public class RuletkaPlugin extends JavaPlugin implements Listener, CommandExecut
         Bukkit.getPluginManager().registerEvents(this, this);
         Objects.requireNonNull(getCommand("ruletka")).setExecutor(this);
 
-        getLogger().info("RuletkaKasyno v2 wlaczona! Tryb waluty: " + getCurrencyMode());
+        getLogger().info("RuletkaKasyno v3 wlaczona! Tryb waluty: " + getCurrencyMode());
     }
 
     @Override
@@ -772,15 +772,15 @@ public class RuletkaPlugin extends JavaPlugin implements Listener, CommandExecut
             if (w == null) return;
 
             int tableCmd = getConfig().getInt("stol.custom-model-data-stolu", 1004);
-            Location tableLoc = center.clone().add(0, 0.25, 0);
-            tableLoc.setYaw(center.getYaw());
+            Location tableLoc = new Location(w, center.getX(), center.getY() + 0.05, center.getZ(), 0f, 0f);
             tableDisplay = w.spawn(tableLoc, ItemDisplay.class, td -> {
                 td.setItemStack(makeItem(Material.PAPER, ChatColor.GREEN + "Stol Ruletki", List.of(), tableCmd));
                 td.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
+                td.setBillboard(Display.Billboard.FIXED);
                 td.setTransformation(new Transformation(
                         new Vector3f(0f, 0f, 0f),
                         new AxisAngle4f(),
-                        new Vector3f(1.25f, 1.25f, 1.25f),
+                        new Vector3f(1.1f, 1.1f, 1.1f),
                         new AxisAngle4f()
                 ));
             });
@@ -803,7 +803,7 @@ public class RuletkaPlugin extends JavaPlugin implements Listener, CommandExecut
             });
 
             int wheelCmd = getConfig().getInt("stol.custom-model-data-kola", 1003);
-            Location wheelLoc = center.clone().add(-0.65, 0.15, 0.2);
+            Location wheelLoc = center.clone().add(-0.55, 0.12, 0.25);
             wheelStand = w.spawn(wheelLoc, ArmorStand.class, as -> {
                 as.setVisible(false);
                 as.setGravity(false);
@@ -814,7 +814,7 @@ public class RuletkaPlugin extends JavaPlugin implements Listener, CommandExecut
             });
 
             int ballCmd = getConfig().getInt("stol.custom-model-data-kulki", 1002);
-            Location ballLoc = center.clone().add(-0.65, 1.22, 0.2);
+            Location ballLoc = center.clone().add(-0.55, 1.18, 0.25);
             ballDisplay = w.spawn(ballLoc, ItemDisplay.class, id -> {
                 id.setItemStack(makeItem(Material.SNOWBALL, ChatColor.WHITE + "Kulka Ruletki", List.of(), ballCmd));
                 id.setTransformation(new Transformation(
@@ -825,7 +825,7 @@ public class RuletkaPlugin extends JavaPlugin implements Listener, CommandExecut
                 ));
             });
 
-            Location textLoc = center.clone().add(0, 2.35, 0);
+            Location textLoc = center.clone().add(0, 2.25, 0);
             statusDisplay = w.spawn(textLoc, TextDisplay.class, td -> {
                 td.setBillboard(Display.Billboard.CENTER);
                 td.setShadowed(true);
@@ -909,8 +909,8 @@ public class RuletkaPlugin extends JavaPlugin implements Listener, CommandExecut
             int targetIndex = rnd.nextInt(WHEEL_ORDER.length);
             int winningPocket = WHEEL_ORDER[targetIndex];
 
-            Location wheelOrigin = center.clone().add(-0.65, 0.15, 0.2);
-            double radius = 1.15;
+            Location wheelOrigin = center.clone().add(-0.55, 0.12, 0.25);
+            double radius = 1.05;
             double totalAngle = (Math.PI * 12.0) + (targetIndex * ((Math.PI * 2.0) / WHEEL_ORDER.length));
             int durationTicks = 110;
 
@@ -933,7 +933,7 @@ public class RuletkaPlugin extends JavaPlugin implements Listener, CommandExecut
                 double eased = 1.0 - Math.pow(1.0 - progress, 2.6);
                 double angle = eased * totalAngle;
                 double currentRadius = radius * (1.0 - 0.35 * Math.pow(progress, 2.0));
-                double yOffset = 1.12 - (0.12 * progress) + Math.abs(Math.sin(progress * Math.PI * 6.0)) * (0.07 * (1.0 - progress));
+                double yOffset = 1.08 - (0.10 * progress) + Math.abs(Math.sin(progress * Math.PI * 6.0)) * (0.06 * (1.0 - progress));
 
                 if (ballDisplay != null && ballDisplay.isValid()) {
                     Location nextPos = wheelOrigin.clone().add(
@@ -965,7 +965,7 @@ public class RuletkaPlugin extends JavaPlugin implements Listener, CommandExecut
             if (ballDisplay != null && ballDisplay.isValid()) {
                 Location finalPos = wheelOrigin.clone().add(
                         Math.cos(finalAngle) * (radius * 0.65),
-                        1.02,
+                        0.98,
                         Math.sin(finalAngle) * (radius * 0.65)
                 );
                 ballDisplay.teleport(finalPos);
